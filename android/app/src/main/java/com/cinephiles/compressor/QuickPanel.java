@@ -97,23 +97,9 @@ final class QuickPanel extends ScrollView {
         layout.addView(selection);
         text("Perfil de compresión",14,0xffa0abbd);
         layout.addView(profiles,new LinearLayout.LayoutParams(-1,dp(52)));
-        button("Procesar la cola",v -> {
-            if (!ready || loading || profiles.getSelectedItem()==null) {
-                host.notice("Espera a que termine la preparación de los archivos.");
-                return;
-            }
-            if (ids.length()==0) {
-                JSONArray jobs = state.optJSONArray("jobs");
-                boolean waiting = false;
-                for (int i=0; i<jobs.length(); i++)
-                    if ("waiting".equals(jobs.optJSONObject(i).optString("status"))) waiting = true;
-                if (!waiting) { host.notice("Selecciona un vídeo primero."); return; }
-            }
-            String name = profiles.getSelectedItem().toString();
-            new AlertDialog.Builder(host).setTitle("CINEPHILES "+name)
-                .setMessage("Se usarán los ajustes del perfil en todas las pistas y se iniciará la cola. La compresión con pérdida puede reducir la calidad. Los originales quedan intactos.")
-                .setPositiveButton("Procesar",(d,i)->process(name)).setNegativeButton("Volver",null).show();
-        });
+        text("Rápido usa H.264 en una pasada y conserva hasta 720p de forma predeterminada. HD prioriza el tamaño con HEVC y puede tardar más.",14,0xffa0abbd);
+        button("Probar 30 segundos",v -> confirmJob(30));
+        button("Procesar la cola",v -> confirmJob(0));
         button("Cancelar tarea activa", v -> {
             if (state == null) return;
             JSONArray jobs = state.optJSONArray("jobs");
@@ -159,25 +145,77 @@ final class QuickPanel extends ScrollView {
         selection.setText(count);
     }
 
-    private void process(String profile) {
-        final JSONArray sources = ids;
+    private void confirmJob(int sample) {
+        if (!ready || loading || profiles.getSelectedItem()==null) {
+            host.notice("Espera a que termine la preparación de los archivos.");
+            return;
+        }
+        boolean waiting = false;
+        JSONArray jobs = state.optJSONArray("jobs");
+        for (int i=0;i<jobs.length();i++)
+            if ("waiting".equals(jobs.optJSONObject(i).optString("status"))) waiting = true;
+        if (sample>0 && (waiting || !Engine.status().isEmpty())) {
+            host.notice("Termina las tareas de la cola antes de probar una muestra.");
+            return;
+        }
+        if (ids.length()==0 && !waiting) {
+            host.notice("Selecciona un vídeo primero.");
+            return;
+        }
+        String profile = profiles.getSelectedItem().toString();
+        JSONArray sources = ids;
+        JSONObject snapshot = state;
+        loading = true;
         Engine.workers.execute(()->{
             try {
                 PyObject engine = Engine.start(host);
-                JSONObject cfg = state.getJSONObject("cfg").getJSONObject("profiles").getJSONObject(profile);
-                JSONObject options = new JSONObject(cfg.toString()).put("tool","video").put("sample",0)
-                    .put("lang",state.getJSONObject("cfg").optString("lang"));
+                JSONObject cfg = snapshot.getJSONObject("cfg").getJSONObject("profiles").getJSONObject(profile);
+                JSONObject options = new JSONObject(cfg.toString()).put("tool","video").put("sample",sample)
+                    .put("lang",snapshot.getJSONObject("cfg").optString("lang"));
+                String payload = new JSONObject().put("ids",sources).put("config",options).toString();
+                StringBuilder message = new StringBuilder();
                 if (sources.length()>0) {
-                    engine.callAttr("request","enqueue",new JSONObject().put("ids",sources).put("config",options).toString());
+                    JSONArray plans = new JSONArray(engine.callAttr("request","prepare",payload).toString());
+                    int shown = Math.min(3,plans.length());
+                    for (int i=0;i<shown;i++) {
+                        JSONObject plan = plans.getJSONObject(i);
+                        message.append(String.format(Locale.getDefault(),
+                            "%s · %s · %d × %d · ≈ %.1f MB\n",
+                            plan.getString("codec").toUpperCase(Locale.ROOT),plan.optString("engine"),
+                            plan.getInt("w"),plan.getInt("h"),plan.getDouble("estimate")/1e6));
+                        JSONArray warnings = plan.getJSONArray("warnings");
+                        for(int n=0;n<warnings.length();n++) message.append(warnings.getString(n)).append("\n");
+                    }
+                    if (shown<plans.length()) message.append("Y otros ").append(plans.length()-shown).append(" archivos.\n");
                 }
+                message.append("Se iniciará la cola. El tamaño puede variar y la compresión puede perder detalle. Los originales quedan intactos.");
+                post(()->{
+                    loading = false;
+                    if (host.isDestroyed() || host.isFinishing()) return;
+                    new AlertDialog.Builder(host).setTitle(sample>0?"Muestra · "+profile:"CINEPHILES "+profile)
+                        .setMessage(message.toString())
+                        .setPositiveButton("Procesar",(d,i)->process(payload,sources.length()>0,sample))
+                        .setNegativeButton("Volver",null).show();
+                });
+            } catch (Exception e) { post(()->{ loading=false; host.notice(e.toString()); }); }
+        });
+    }
+
+    private void process(String payload, boolean selected, int sample) {
+        loading = true;
+        Engine.workers.execute(()->{
+            try {
+                PyObject engine = Engine.start(host);
+                if (selected) engine.callAttr("request","enqueue",payload);
                 engine.callAttr("request","action","{\"op\":\"start\"}");
                 post(()->{
-                    ids = new JSONArray();
-                    selection.setText("Cola iniciada");
+                    loading = false;
+                    if (sample==0) ids = new JSONArray();
+                    selection.setText(sample==0?"Cola iniciada":"Muestra en cola · selección conservada");
                     host.foreground();
                     fullScroll(FOCUS_UP);
                 });
-            } catch (Exception e) { post(()->host.notice(e.toString())); }
+            } catch (Exception e) { post(()->{ loading=false; host.notice(e.toString()); }); }
         });
     }
 
@@ -233,6 +271,16 @@ final class QuickPanel extends ScrollView {
                 message.setText(job.optString("name")+" · "+job.optString("error"));
                 message.setTextColor(0xffffaf80);
                 outputs.addView(message);
+            }
+            if ("done".equals(job.optString("status"))) {
+                JSONObject stats = job.optJSONObject("progress");
+                if (stats!=null) {
+                    TextView details = new TextView(host);
+                    details.setTextColor(0xffa0abbd);
+                    details.setText(String.format(Locale.getDefault(),"%s · %d s · %.2f MB",
+                        job.optJSONObject("plan").optString("engine",""),stats.optInt("elapsed"),job.optLong("resultSize")/1e6));
+                    outputs.addView(details);
+                }
             }
             JSONArray results = job.optJSONArray("outputs");
             if (results == null) continue;

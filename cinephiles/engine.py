@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
+from .acceleration import codec_args
 from .media import BASE, LOCAL, VIDEO, AUDIO, capabilities, plan, require, tracks, run, current
 
 AUDIO_EXT = {"aac": "m4a", "libopus": "opus", "libmp3lame": "mp3", "flac": "flac", "ac3": "ac3"}
@@ -47,7 +48,11 @@ def audio_args(c):
 
 def video_args(m, c, p, tmp, step, threads):
     enc = c["encoder"]
-    args = ["-c:v", enc]
+    quick = enc == "h264_auto"
+    hardware = quick and p.get("device")
+    if quick:
+        enc = "h264_mediacodec" if hardware else "libx264"
+    args = codec_args(hardware) if hardware else ["-c:v", enc]
     if enc == "copy":
         return args
     filters = []
@@ -58,13 +63,21 @@ def video_args(m, c, p, tmp, step, threads):
         if step == 1:
             run(BASE + LOCAL + ["-i", src["path"], "-map", f"0:{index}", "burn.ass"], cwd=tmp, timeout=180)
         filters.append("subtitles=burn.ass")
-    filters.append(f"scale={p['w']}:{p['h']}:flags=lanczos")
+    scaling = "bilinear" if quick else "lanczos"
+    if (m["video"]["w"], m["video"]["h"]) != (p["w"], p["h"]):
+        filters.append(f"scale={p['w']}:{p['h']}:flags={scaling}")
     if c.get("fps"):
         filters.append(f"fps={float(c['fps'])}")
     fmt = "yuv420p" if c["depth"] == 8 else ("yuv420p10le" if enc in VIDEO else "p010le")
-    args += ["-vf", ",".join(filters), "-pix_fmt", fmt, "-threads:v", str(threads)]
+    if filters:
+        args += ["-vf", ",".join(filters)]
+    if hardware:
+        return args + ["-b:v", str(p["budget"]) + "k"]
+    args += ["-pix_fmt", fmt, "-threads:v", str(threads)]
     speed = c["speed"]
-    require(speed in ("fast", "medium", "slow"), "Velocidad desconocida")
+    if speed == "veryfast" and enc not in ("libx264", "libx265"):
+        speed = "fast"
+    require(speed in ("veryfast", "fast", "medium", "slow"), "Velocidad desconocida")
     if enc in ("libx264", "libx265"):
         args += ["-preset", speed]
         if c.get("anime") and enc == "libx264":

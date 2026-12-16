@@ -27,6 +27,7 @@ No solo compartimos cine.
 Compartimos experiencias.
 *THE CINEMA GOAT.*"""
 PROFILES = {
+    "Rápido": ("h264_auto", 720, 25, 128),
     "Ultra Lite": ("libx265", 480, 30, 96),
     "HD": ("libx265", 720, 25, 128),
     "Premium": ("libx265", 1080, 21, 192),
@@ -51,7 +52,7 @@ def defaults(root):
             ab=ab,
             format="mp4" if name == "WhatsApp" else "mkv",
             depth=8,
-            speed="medium",
+            speed="veryfast" if name == "Rápido" else "medium",
             audio="aac",
             stereo=True,
             normalize=False,
@@ -65,7 +66,7 @@ def defaults(root):
             bitrate=0)
     return dict(
         profiles=profiles,
-        profile="HD",
+        profile="Rápido" if os.environ.get("CINE_ANDROID") and "h264_auto" in enc else "HD",
         lang="",
         subs="all",
         theme="dark",
@@ -133,7 +134,9 @@ class Store:
         self.items = {k: {} for k in ("files", "jobs", "reports", "moves", "prefs")}
         for k, i, data in self.db.execute("SELECT * FROM records ORDER BY rowid"):
             self.items[k][i] = json.loads(data)
-        self.cfg = self.items["prefs"].get("settings", defaults(self.root))
+        fresh = defaults(self.root)
+        self.cfg = self.items["prefs"].get("settings", fresh)
+        self.upgrade_profiles(self.cfg, fresh)
         for j in self.items["jobs"].values():
             if j["status"] in ("running", "paused", "stopping"):
                 j.update(status="waiting", error="Interrumpida. Se reiniciará desde el principio.")
@@ -156,9 +159,19 @@ class Store:
             self.items[k].pop(i)
             self.revision += 1
 
+    @staticmethod
+    def upgrade_profiles(cfg, fresh):
+        # Keep user-edited profiles, active choices and every queued job intact.
+        profiles = cfg.get("profiles")
+        if isinstance(profiles, dict) and set(profiles) == set(PROFILES) - {"Rápido"}:
+            profiles["Rápido"] = fresh["profiles"]["Rápido"].copy()
+            if cfg.get("profile") == "HD" and profiles["HD"] == fresh["profiles"]["HD"]:
+                cfg["profile"] = fresh["profile"]
+
     def settings(self, data):
         cfg = defaults(self.root)
         if data is not None:
+            self.upgrade_profiles(data, cfg)
             for k, v in cfg.items():
                 require(
                     type(

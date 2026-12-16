@@ -11,6 +11,8 @@ Herramienta local en español para comprimir, convertir, comparar, organizar y r
 
 **[Descargar el APK desde GitHub Releases](https://github.com/web-gale/CINEPHILES-MEDIA-COMPRESSOR/releases/latest)** · Android 8.0 o posterior · ARM64 y x86‑64
 
+En Android, prueba **Rápido** y una muestra de 30 segundos. Consulta [rendimiento y limitaciones de la versión 1.0.2](android/RENDIMIENTO.md).
+
 En la sección **Assets**, elige el archivo con extensión `.apk`. Para usar el modo básico sin WebView, mantén pulsado el icono de la aplicación y elige **Modo básico** en lanzadores compatibles. Consulta el [informe de pruebas de Android](android/PRUEBAS.md) para conocer el alcance de la validación y las limitaciones de la interfaz completa.
 
 Instala el **APK firmado** y ábrelo desde el lanzador. Funciona sin Termux, sin iniciar un servidor y sin navegador externo. Consulta la [guía Android](android/README.md) para ver los requisitos, los permisos y cómo exportar tus archivos. La versión que se ejecuta en la terminal sigue disponible como opción independiente.

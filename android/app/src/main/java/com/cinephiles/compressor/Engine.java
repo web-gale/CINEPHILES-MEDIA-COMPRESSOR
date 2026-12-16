@@ -2,6 +2,9 @@ package com.cinephiles.compressor;
 
 import android.content.Context;
 import android.os.Build;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import org.json.JSONArray;
 import android.util.Log;
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
@@ -27,6 +30,24 @@ final class Engine {
         }
     }
 
+    private static String hardwareAvc() {
+        JSONArray names = new JSONArray();
+        if (Build.VERSION.SDK_INT < 29) return names.toString();
+        try {
+            MediaCodecList codecs = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+            for (MediaCodecInfo info : codecs.getCodecInfos()) {
+                if (!info.isEncoder() || info.isAlias() || !info.isHardwareAccelerated()
+                        || info.isSoftwareOnly()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if ("video/avc".equalsIgnoreCase(type)) names.put(info.getName());
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w("Cinephiles", "MediaCodec no respondió. Se usará la CPU.");
+        }
+        return names.toString();
+    }
+
     static synchronized PyObject start(Context context) throws Exception {
         if (instance == null) {
             Context app = context.getApplicationContext();
@@ -35,7 +56,7 @@ final class Engine {
             JSONObject links = new JSONObject(read(app.getAssets().open("libraries.json"), 65536));
             String abi = Build.SUPPORTED_ABIS[0];
             module.callAttr("init", app.getFilesDir().toString(), app.getApplicationInfo().nativeLibraryDir,
-                    links.getJSONObject(abi).toString());
+                    links.getJSONObject(abi).toString(), hardwareAvc(), Build.FINGERPRINT);
             instance = module;
             Log.i("Cinephiles", "Motor preparado: " + abi);
         }

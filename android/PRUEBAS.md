@@ -1,5 +1,7 @@
 # CINEPHILES MEDIA COMPRESSOR · Verificación de Android 1.0.1
 
+Para la nueva versión consulta [pruebas y rendimiento de la 1.0.2](RENDIMIENTO.md).
+
 **CINEPHILES ORIGINALS — BY ALVARO G.**
 
 ## Paquete de instalación

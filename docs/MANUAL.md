@@ -15,6 +15,7 @@
 
 | Perfil de fábrica | Vídeo | Altura máxima | Calidad base | Audio AAC estéreo |
 |---|---|---:|---:|---:|
+| Rápido | H.264 automático | 720 | Bitrate adaptativo, una pasada | 128 kb/s |
 | Ultra Lite | HEVC | 480 | 30 | 96 kb/s |
 | HD | HEVC | 720 | 25 adaptable | 128 kb/s |
 | Premium | HEVC | 1080 | 21 | 192 kb/s |
@@ -24,11 +25,13 @@
 | Original Quality | HEVC | original | 17 | 256 kb/s |
 | Personalizado | H.264 | original | 23 | 128 kb/s |
 
+El perfil Rápido prioriza el tiempo con H.264. En modo inteligente reparte un presupuesto inicial del 70 % del peso original entre vídeo, pistas y contenedor, limitado por la resolución y la tasa de fotogramas. En la interfaz completa, **Muy rápida** también está disponible en x264 y x265.
+
 Se usa MKV excepto donde se indica MP4. La lista de motores depende de FFmpeg. Si falta un codificador de fábrica, revisa la alternativa mostrada antes de iniciar. La compatibilidad con WhatsApp depende del dispositivo y de los límites vigentes.
 
 - **Inteligente**. Ajusta la calidad en función de la densidad de bits del archivo. Es una heurística. El valor CRF menor suele retener más detalle a cambio de archivos mayores dentro del mismo codificador. Un bitrate manual positivo sustituye al CRF. La proyección de tamaño con CRF es aproximada y puede desviarse mucho.
 - **Tamaño objetivo**. La aplicación usa MB decimales y 1000 MB por GB. Reserva el 2,5 % para el contenedor, reparte los bits por duración y descuenta audio y subtítulos. Si faltan tasas se usan estimaciones. Los objetivos inviables se rechazan. Un límite bajo puede degradar escenas rápidas o con grano.
-- **Reducción porcentual**. Un 60 % solicita que quede el 40 % del tamaño de entrada. Se aplica el mismo presupuesto. Para objetivos de tasa, los cuatro codificadores de CPU implementados usan dos pasadas. Una muestra usa la tasa calculada para la obra.
+- **Reducción porcentual**. Un 60 % solicita que quede el 40 % del tamaño de entrada. Se aplica el mismo presupuesto. Para objetivos de tasa, los codificadores de CPU individuales usan dos pasadas. H.264 automático del perfil Rápido usa una pasada y puede desviarse más del objetivo. Una muestra usa la tasa calculada para la obra.
 - **Opciones avanzadas**. Altura y FPS a cero respetan el original. El escalado mantiene la proporción, ajusta dimensiones pares y evita ampliar salvo autorización. La resolución mide dimensiones, el bitrate mide bits por segundo y la calidad perceptual depende también del contenido. Original Quality recodifica con pérdida.
 - **Audio**. Todas las pistas se incluyen inicialmente. Para evitar recodificar elige audio original. Para otras salidas selecciona códec, tasa, estéreo o normalización. El idioma preferente, por ejemplo `spa`, prioriza la pista sin eliminar idiomas. Selecciona un archivo para editar pistas individualmente.
 - **Subtítulos**. Elige pistas integradas, importa una externa y define si una debe quedar predeterminada o incrustada. La pista incrustada se dibuja en la imagen. No puede apagarse ni quedar como pista predeterminada. Los estilos de texto pueden cambiar al convertir. Usa MKV para facilitar la conservación.

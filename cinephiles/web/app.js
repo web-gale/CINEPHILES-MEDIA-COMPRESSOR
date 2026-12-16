@@ -298,6 +298,10 @@ function compress() {
     ...Object.fromEntries(Object.entries(S.cap.enc).map(([k, v]) => [k, codecs[v.codec] + ' · ' + (v.cpu ? 'CPU' : k.split('_')[1].toUpperCase())])),
     copy: 'Copiar vídeo sin recodificar'
   }
+  const rapid = c.encoder === 'h264_auto'
+  if (S.cap.enc.h264_auto) enc.h264_auto = 'H.264 · Rápido automático'
+  const speeds = {fast:'Rápida',medium:'Media',slow:'Lenta'}
+  if (rapid || ['libx264','libx265'].includes(c.encoder)) speeds.veryfast = 'Muy rápida'
   let copy = c.encoder === 'copy'
   const list = (k, t, v, items) => '<div>' + num(k, t, v, 0, `list="${k}-list"`) + `<datalist id="${k}-list">${items.map(x=>`<option value="${x}">`).join('')}</datalist>` +
     (['mb', 'percent', 'height'].includes(k) ? `<div class="presets">${items.map(x=>btn('preset',k==='height'?x?x+'p':'Original':k==='percent'?x+'%':x>=1000?x/1000+' GB':x+' MB','','small',k+'-'+x)).join('')}</div>` : '') + '</div>'
@@ -309,10 +313,10 @@ function compress() {
   if (tool === 'audio' || tool === 'sub') parameters += field('track', 'Pista de origen', c.track, trackOpts) + (tool === 'sub' ? field('subformat', 'Formato de salida', c.subformat, ['srt', 'ass', 'vtt']) : '')
   const toolbox = page === 'convert' ? box('Herramienta', `<div class="grid">${field('tool','Operación',tool,tools)}${parameters}</div>${tool==='audio'?audioFields(true):''}${tool==='join'?'<p>Orden de selección. Usa vídeos de la misma fuente con parámetros idénticos.</p>':tool==='split'?'<p>La copia divide en fotogramas clave. Recodifica para cortes más precisos.</p>':''}`) : ''
   const config = video ? box('Perfil de compresión', `<div class="row wrap">${field('profile','Perfil base',profile,Object.fromEntries(Object.keys(S.cfg.profiles).map(x=>[x,'CINEPHILES '+x])))}${btn('saveProfile','Guardar ajustes del perfil','','link')}${btn('recommend','Recomendar','compress','link')}</div><div class="grid">${field('encoder','Vídeo',c.encoder,enc)}${field('format','Contenedor',c.format,Object.fromEntries(S.cap.formats.map(x=>[x,x.toUpperCase()])))}${copy?'':field('mode','Modo',c.mode,{smart:'Inteligente',size:'Tamaño objetivo',percent:'Reducción porcentual'})}</div>
- ${copy?'<p>Se conserva el vídeo. Para una conversión sin recodificar elige también audio original y subtítulos compatibles.</p>':`<div class="grid">${c.mode==='smart'?num('crf','Calidad · editar fija el valor',c.crf,1,'max="51"'):c.mode==='size'?list('mb','Tamaño · MB (1000 MB = 1 GB)',c.mb,[300,500,700,900,1000,1500]):list('percent','Reducir · %',c.percent,[25,50,60,70,80])}
- ${list('height','Altura · px (0 = original)',c.height,[0,480,720,1080,1440,2160])}${field('speed','Velocidad',c.speed,{fast:'Rápida',medium:'Media',slow:'Lenta'})}</div>
+ ${copy?'<p>Se conserva el vídeo. Para una conversión sin recodificar elige también audio original y subtítulos compatibles.</p>':`<div class="grid">${c.mode==='smart'?(rapid?'<p>Una pasada. Bitrate automático según tamaño y pistas. Puede perder detalle. Prueba una muestra antes de procesar todo.</p>':num('crf','Calidad · editar fija el valor',c.crf,1,'max="51"')):c.mode==='size'?list('mb','Tamaño · MB (1000 MB = 1 GB)',c.mb,[300,500,700,900,1000,1500]):list('percent','Reducir · %',c.percent,[25,50,60,70,80])}
+ ${list('height','Altura · px (0 = original)',c.height,[0,480,720,1080,1440,2160])}${field('speed',rapid?'Velocidad si se usa CPU':'Velocidad',c.speed,speeds)}</div>
  ${c.mode==='smart'&&['libx264','libx265'].includes(c.encoder)&&!c.bitrate?check('autoQuality','Ajustar calidad por archivo según los bits por píxel',c.autoQuality):''}
- <details><summary>Opciones avanzadas</summary><div class="grid">${num('fps','FPS · 0 = originales',c.fps)}${field('depth','Profundidad · bits',c.depth,S.cap.enc[c.encoder]?.depths||[8])}${c.mode==='smart'?num('bitrate','Bitrate · kb/s (0 = calidad constante)',c.bitrate):''}${check('upscale','Autorizar aumento de resolución',c.upscale)}${c.encoder==='libx264'?check('anime','Ajuste para animación',c.anime):''}</div></details>`}`) : ''
+ <details><summary>Opciones avanzadas</summary><div class="grid">${num('fps','FPS · 0 = originales',c.fps)}${field('depth','Profundidad · bits',c.depth,S.cap.enc[c.encoder]?.depths||[8])}${c.mode==='smart'?num('bitrate',rapid?'Bitrate · kb/s (0 = automático)':'Bitrate · kb/s (0 = calidad constante)',c.bitrate):''}${check('upscale','Autorizar aumento de resolución',c.upscale)}${c.encoder==='libx264'?check('anime','Ajuste para animación',c.anime):''}</div></details>`}`) : ''
   const tracksBox = video ? trackPanel() : ''
   return sources() + toolbox + `<div class="columns workspace"><div class="stack">${page==='audio'?tracksBox+config:config+tracksBox}</div>${box('Resultado',`<div id="estimate"></div><small>Carpeta de salida</small><p class="path">${e(S.cfg.output)}</p><div class="stack">${btn('enqueue','Añadir a la cola','plus','accent')}${btn('start','Procesar ahora','play','primary')}${tool==='video'?`<div class="row wrap">${btn('sample','Muestra 30 s','','','30')}${btn('sample','60 s','','','60')}</div>`:''}</div>`,'','sticky')}</div>`
 }
@@ -333,7 +337,7 @@ function estimate() {
         config: c
       })
       if (generation !== rev) return
-      el.innerHTML = list.map(p => `<h3>≈ ${bytes(p.estimate)} · ${e(p.ext.toUpperCase())}</h3>${p.w?`<p>${p.w} × ${p.h} · ${e(p.codec.toUpperCase())}<br>${p.budget?p.budget+' kb/s · '+p.passes+' pasada(s)':c.encoder==='copy'?'Copia':'Calidad constante · '+p.crf}<br>${p.audio.length} audio · ${p.subs.length} subtítulos</p>`:''}${p.warnings.map(w=>`<p class="warning">${e(w)}</p>`).join('')}`).join('') + '<p>Estimación variable. Con calidad constante el tamaño depende mucho de la escena. La recodificación puede perder detalle.</p>'
+      el.innerHTML = list.map(p => `<h3>≈ ${bytes(p.estimate)} · ${e(p.ext.toUpperCase())}</h3>${p.w?`<p>${p.w} × ${p.h} · ${e(p.codec.toUpperCase())}${c.encoder==='h264_auto'?' · '+e(p.engine):''}<br>${p.budget?p.budget+' kb/s · '+p.passes+' pasada(s)':c.encoder==='copy'?'Copia':'Calidad constante · '+p.crf}<br>${p.audio.length} audio · ${p.subs.length} subtítulos</p>`:''}${p.warnings.map(w=>`<p class="warning">${e(w)}</p>`).join('')}`).join('') + '<p>Estimación variable. Con calidad constante el tamaño depende mucho de la escena. La recodificación puede perder detalle.</p>'
     } catch (err) {
       el.innerHTML = `<p class="warning">${e(err.message)}</p>`
     }
@@ -363,7 +367,7 @@ function jobRow(j, mini = false) {
     log: 'Registro'
   }
   return `<article><div class="row between"><strong>${e(j.name)}</strong><span class="${state==='failed'?'warning':state==='done'?'green':'cyan'}">${labels[state]}</span></div>
- <small>${e(j.config.tool==='video'?(j.config.sample?'Muestra':'Vídeo'):tools[j.config.tool])} · ${e(j.plan.ext.toUpperCase())} · ${bytes(j.size)} → ${j.resultSize?bytes(j.resultSize):'≈ '+bytes(j.plan.estimate)}</small>
+ <small>${e(j.config.tool==='video'?(j.config.sample?'Muestra':'Vídeo'):tools[j.config.tool])} · ${e(j.plan.ext.toUpperCase())}${j.config.encoder==='h264_auto'?' · '+e(j.plan.engine):''} · ${bytes(j.size)} → ${j.resultSize?bytes(j.resultSize):'≈ '+bytes(j.plan.estimate)}</small>
  ${p.percent!=null?`<progress max="100" value="${p.percent}"></progress><small>${p.percent}% · ${time(p.elapsed)} · ${bytes(p.bytes)} ${state==='done'?'':`· ${p.speed||'—'}× · Restan ${time(p.eta)} · Pasada ${p.step}/${j.plan.passes}`}</small>`:''}
  ${j.error?`<pre class="warning">${e(j.error)}</pre>`:''}
  ${mini?'':`<div class="row wrap">${[...buttons,'log'].map(a=>btn(a,names[a],'','small',j.id)).join('')}</div>`}</article>`
@@ -868,7 +872,11 @@ document.addEventListener('change', guard(async ev => {
     c.tool = tool
   } else {
     c[k] = ['depth', 'track', 'burn', 'defaultSub'].includes(k) ? value === '' ? null : Number(value) : value
-    if (k === 'encoder' && S.cap.enc[value]) c.depth = S.cap.enc[value].depths[0]
+    if (k === 'encoder' && S.cap.enc[value]) {
+      c.depth = S.cap.enc[value].depths[0]
+      if (value === 'h264_auto') c.speed = 'veryfast'
+      else if (c.speed === 'veryfast' && !['libx264','libx265'].includes(value)) c.speed = 'fast'
+    }
     if (k === 'tool') {
       delete c.track
       if (value === 'audio' && c.audio === 'copy') c.audio = 'aac'

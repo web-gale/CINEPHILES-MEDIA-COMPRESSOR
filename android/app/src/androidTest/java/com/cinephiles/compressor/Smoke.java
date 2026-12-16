@@ -12,11 +12,12 @@ import org.json.*;
 /** Runs from a separate test APK signed with the same certificate. Only use a disposable emulator. */
 public final class Smoke extends Instrumentation {
     private MainActivity activity;
-    private boolean basic;
+    private boolean basic, quick;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         basic = args != null && "true".equals(args.getString("basic"));
+        quick = basic && "true".equals(args.getString("quick"));
         start();
     }
 
@@ -46,10 +47,12 @@ public final class Smoke extends Instrumentation {
 
     private void basicQueue(PyObject engine, String id) throws Exception {
         JSONObject state = new JSONObject(engine.callAttr("request", "state", "{}").toString());
-        JSONObject profile = state.getJSONObject("cfg").getJSONObject("profiles").getJSONObject("HD");
+        JSONObject profile = state.getJSONObject("cfg").getJSONObject("profiles").getJSONObject(quick?"Rápido":"HD");
         Log.i("CineTest","Disponibles: "+state.getJSONObject("cap").getJSONObject("enc"));
-        for (String codec : new String[]{"libx264","libx265"}) {
-            profile.put("tool","video").put("sample",0).put("height",90).put("encoder",codec).put("speed","fast");
+        for (String codec : quick ? new String[]{"h264_auto"} : new String[]{"libx264","libx265"}) {
+            profile.put("tool","video").put("sample",0);
+            if (!quick) profile.put("height",90).put("encoder",codec).put("speed","fast");
+            if (quick && !"h264_auto".equals(profile.getString("encoder"))) throw new IOException("Perfil rápido ausente");
             String payload = new JSONObject().put("ids",new JSONArray().put(id)).put("config",profile).toString();
             engine.callAttr("request","enqueue",payload);
             engine.callAttr("request","action",new JSONObject().put("op","start").toString());
@@ -66,8 +69,9 @@ public final class Smoke extends Instrumentation {
                 JSONObject file = files.getJSONObject(i);
                 if (output.equals(file.getString("id"))) actual = file.getJSONObject("video").getString("codec");
             }
-            if (!actual.equals(codec.equals("libx264")?"h264":"hevc")) throw new IOException(actual);
-            Log.i("CineTest","Salida comprobada: "+actual);
+            if (!actual.equals(codec.equals("libx265")?"hevc":"h264")) throw new IOException(actual);
+            if (quick && job.getJSONObject("plan").getInt("passes")!=1) throw new IOException("Más de una pasada");
+            Log.i("CineTest","Salida comprobada: "+actual+" "+job.getJSONObject("plan").optString("engine"));
         }
     }
 
@@ -76,7 +80,7 @@ public final class Smoke extends Instrumentation {
         try {
             Log.i("CineTest","Arrancando actividad");
             activity = (MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    .putExtra("basic",basic).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             PyObject engine = Engine.start(getTargetContext());
             Log.i("CineTest","Motor iniciado");
             File folder = new File(getTargetContext().getFilesDir(), "Cine/Importados/test");
@@ -90,7 +94,7 @@ public final class Smoke extends Instrumentation {
             if (basic) {
                 runOnMainSync(() -> { if (activity.web != null) activity.useCompact(); });
                 basicQueue(engine, id);
-                result.putString("resultado","OK. Motor, FFprobe, cola, H.264 y HEVC en modo básico.");
+                result.putString("resultado",quick?"OK. Rápido · H.264 · una pasada":"OK. Motor, FFprobe, cola, H.264 y HEVC en modo básico.");
                 finish(Activity.RESULT_OK, result);
                 return;
             }

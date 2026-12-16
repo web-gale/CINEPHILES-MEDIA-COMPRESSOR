@@ -56,6 +56,13 @@ def exercise(app, page):
     data = app.api('import', {'paths':[str(video)]})
     page.evaluate('r=>androidImported(r)', data)
     page.wait_for_selector('#estimate h3')
+    page.locator('select[name=profile]').select_option('Rápido')
+    page.locator("#estimate").filter(has_text="CPU · x264").wait_for()
+    assert page.locator('select[name=encoder]').input_value() == 'h264_auto'
+    assert page.locator('select[name=speed]').input_value() == 'veryfast'
+    assert not page.locator('[name=crf]').count()
+    if os.environ.get('CINE_QUICK_SCREEN'):
+        page.screenshot(path=os.environ['CINE_QUICK_SCREEN'],animations='disabled',full_page=True)
     page.locator('button[data-act=start]').click()
     page.wait_for_selector('button[data-act=results]', timeout=60000)
     page.locator('button[data-act=results]').click()

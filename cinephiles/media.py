@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess as sp
 from fractions import Fraction
+from .acceleration import quick_budget, probe_android, route
 from functools import lru_cache
 
 VIDEO = {"libx264": "h264", "libx265": "hevc", "libaom-av1": "av1", "libvpx-vp9": "vp9"}
@@ -48,8 +49,7 @@ def require(test, msg):
         raise ValueError(msg)
 
 
-@lru_cache
-def capabilities():
+def _software_features():
     names = set(re.findall(r"^ [VA.S][A-Z.]{5} (\S+)",
                 run([FFMPEG, "-hide_banner", "-encoders"]).decode(), re.M))
     filters = run([FFMPEG, "-hide_banner", "-filters"]).decode()
@@ -62,7 +62,7 @@ def capabilities():
     # profiles at once and fall back to individual checks on any failure.
     if "CINE_FFMPEG" in os.environ:
         cpu = {k:v for k,v in VIDEO.items() if k in names}
-        cmd = BASE + ["-xerror", "-f", "lavfi", "-i", "color=s=128x128:d=0.04"]
+        cmd = BASE + ["-xerror", "-filter_threads", "1", "-f", "lavfi", "-i", "color=s=128x128:d=0.04"]
         for encoder in cpu:
             for fmt in ("yuv420p", "yuv420p10le"):
                 cmd += ["-map", "0:v", "-c:v", encoder, "-threads", "1", "-pix_fmt", "+" + fmt,
@@ -87,9 +87,46 @@ def capabilities():
                 continue
         if depths:
             enc[name] = dict(codec=codec, depths=depths, cpu=name in VIDEO)
-    return dict(enc=enc, audio=[a for a in AUDIO if a in names], cpu=CPUS, pause=os.name == "posix",
+    return dict(enc=enc, avc_compiled="h264_mediacodec" in names, audio=[a for a in AUDIO if a in names], cpu=CPUS, pause=os.name == "posix",
                 metrics=[x for x in ("ssim", "psnr", "libvmaf") if re.search(r"\s" + x + r"\s", filters)],
                 burn=" subtitles " in filters, formats=list(FORMATS))
+
+
+@lru_cache
+def capabilities():
+    # Cache only the embedded software build. A device encoder still has to
+    # produce six readable frames in this process before it is advertised.
+    cache = None
+    if os.environ.get("CINE_ANDROID"):
+        cache = Path(os.environ["XDG_CACHE_HOME"]) / "software-v1.json"
+        identity = [FFMPEG, Path(FFMPEG).stat().st_mtime_ns, os.environ.get("CINE_BUILD")]
+        try:
+            data = json.loads(cache.read_text())
+            if data.get("identity") == identity and data.get("cap", {}).get("enc", {}).get("libx264"):
+                cap = data["cap"]
+            else:
+                cap = None
+        except (OSError, ValueError, AttributeError):
+            cap = None
+    else:
+        cap = None
+    if cap is None:
+        cap = _software_features()
+        if cache and all(cap["enc"].get(k) for k in ("libx264", "libx265")):
+            try:
+                temp = cache.with_suffix(".tmp")
+                temp.write_text(json.dumps(dict(identity=identity, cap=cap)))
+                temp.replace(cache)
+            except OSError:
+                pass
+    cap["cpu"] = CPUS
+    device = None
+    if 8 in cap["enc"].get("libx264", {}).get("depths", []):
+        if cap["avc_compiled"]:
+            device = probe_android({"h264_mediacodec"}, run, BASE, FFPROBE)
+        cap["enc"]["h264_auto"] = dict(codec="h264", depths=[8], cpu=not device)
+    cap["android_avc"] = device
+    return cap
 
 
 def probe(path, image=False):
@@ -223,6 +260,10 @@ def plan(m, c):
     elif not copy:
         budget = int(c["bitrate"])
         require(0 <= budget <= 500000, "Bitrate fuera de rango")
+    quick = enc == "h264_auto"
+    if quick and not budget:
+        budget = quick_budget(m, w, h, fps, overhead)
+    device = route(cap.get("android_avc"), w, h, fps, budget, c) if quick else None
     rate = budget or w * h * fps * (.095 if codec == "h264" else .065) * 2**((25 - crf) / 6) / 1000
     estimate = m["size"] if copy else int((rate + overhead) * 1000 * m["duration"] / 8 / .975)
     warnings = []
@@ -238,7 +279,8 @@ def plan(m, c):
         warnings.append("Se convertirá el texto de subtítulos. Puede perder estilos.")
     if len(tracks(m, "video")) > 1:
         warnings.append("Solo se procesa el primer vídeo.")
-    return dict(w=w, h=h, codec=codec, crf=crf, audio=audio, subs=subs, budget=budget, estimate=estimate,
+    return dict(w=w, h=h, codec=codec, crf=crf, device=device,
+                engine=("MediaCodec" if device else "CPU · x264") if quick else enc, audio=audio, subs=subs, budget=budget, estimate=estimate,
                 warnings=warnings, passes=2 if budget and enc in VIDEO else 1)
 
 

@@ -8,7 +8,7 @@ _app = None
 _lock = threading.RLock()
 
 
-def init(root, native, libraries):
+def init(root, native, libraries, devices="[]", build=""):
     global _app
     with _lock:
         if _app is not None:
@@ -30,14 +30,15 @@ def init(root, native, libraries):
                          str(home) + '/fontcache</cachedir></fontconfig>')
         os.environ.update(
             LD_LIBRARY_PATH=str(links) + ":" + str(native),
+            CINE_ANDROID="1",
+            CINE_AVC_DEVICES=str(devices),
+            CINE_BUILD=str(build),
             CINE_FFMPEG=str(native / "libcm_ffmpeg.so"),
             CINE_FFPROBE=str(native / "libcm_ffprobe.so"),
             FONTCONFIG_FILE=str(fonts),
             XDG_CACHE_HOME=str(home),
         )
         from cinephiles.server import App
-        from cinephiles.media import run, BASE
-        run(BASE + ["-version"])
         _app = App(home / "Cine")
         if not _app.s.cfg["profiles"]["HD"]["encoder"]:
             raise RuntimeError("FFmpeg sin codificador de vídeo")
@@ -85,8 +86,18 @@ def status():
         if not live:
             return ""
         job = live[0]
-        progress = job.get("progress", {}).get("percent")
-        return job["name"] + (f" · {progress} %" if progress is not None else "")
+        progress = job.get("progress", {})
+        parts = [job["name"]]
+        if job["plan"].get("engine"):
+            parts.append(job["plan"]["engine"])
+        if "percent" in progress:
+            parts.append(f'{progress["percent"]} %')
+        if progress.get("speed"):
+            parts.append(f'{progress["speed"]:.2f}×')
+        if progress.get("eta") is not None:
+            remaining = max(0, int(progress["eta"]))
+            parts.append(f'Restan ≈ {remaining//3600}:{remaining//60%60:02}:{remaining%60:02}')
+        return " · ".join(parts)
 
 
 def notify():

@@ -175,12 +175,29 @@ class Queue:
                           "max": CPUS}[cfg["power"]] // cfg["workers"])
             with tempfile.TemporaryDirectory(prefix=".cine-", dir=folder) as temp:
                 tmp = Path(temp)
-                for step in range(1, p["passes"] + 1):
-                    args = command(files, c, p, tmp, step, threads)
-                    self.encode(j, args, tmp, step, start)
-                paths = sorted(tmp.glob("result*"))
-                results = [probe(x, c["tool"] in ("frame", "thumb")) for x in paths]
-                validate(results, c, p)
+                # Each attempt has its own directory. A failed hardware output
+                # cannot be published or be mistaken for a valid CPU result.
+                while True:
+                    work = tmp / ("hardware" if p.get("device") else "cpu")
+                    work.mkdir()
+                    try:
+                        for step in range(1, p["passes"] + 1):
+                            args = command(files, c, p, work, step, threads)
+                            self.encode(j, args, work, step, start)
+                        paths = sorted(work.glob("result*"))
+                        results = [probe(x, c["tool"] in ("frame", "thumb")) for x in paths]
+                        validate(results, c, p)
+                        break
+                    except ValueError as exc:
+                        with self.s.lock:
+                            if not p.get("device") or j["status"] != "running":
+                                raise
+                            require(shutil.disk_usage(folder).free > p["estimate"] + 16 * 1024**2,
+                                    "Espacio insuficiente para reintentar por CPU")
+                            p.update(device=None, engine="CPU · x264")
+                            j["log"] += f"\nMediaCodec no completó la tarea ({exc}). Reintento por CPU.\n"
+                            j["progress"] = {}
+                            self.s.save("jobs", j)
                 for m in files:
                     current(m)
                 with self.s.lock:
