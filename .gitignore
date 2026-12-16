@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.cinephiles/
+*.sqlite*
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/runtime/
+*.jks
+*.keystore
+*.apk

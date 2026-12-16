@@ -1,0 +1,4 @@
+# La aplicación usa la biblioteca estándar de Python 3.10+ con SQLite.
+# Ejecutables externos necesarios en PATH: ffmpeg, ffprobe.
+# Opcional para telemetría de CPU y RAM: psutil>=5.9
+# Solo prueba de navegador: playwright>=1.40 y Chromium instalado.

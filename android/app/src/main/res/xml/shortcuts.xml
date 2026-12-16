@@ -1,0 +1,10 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="basic" android:shortcutShortLabel="@string/basic"
+        android:icon="@drawable/cinephiles">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.cinephiles.compressor"
+            android:targetClass="com.cinephiles.compressor.MainActivity">
+            <extra android:name="basic" android:value="true"/>
+        </intent>
+    </shortcut>
+</shortcuts>
