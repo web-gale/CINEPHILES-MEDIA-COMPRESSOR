@@ -51,9 +51,22 @@ public final class Smoke extends Instrumentation {
         Log.i("CineTest","Disponibles: "+state.getJSONObject("cap").getJSONObject("enc"));
         for (String codec : quick ? new String[]{"h264_auto"} : new String[]{"libx264","libx265"}) {
             profile.put("tool","video").put("sample",0);
+            if (quick) {
+                String name = "Sesión ñ " + id + " {res} {codec}.mp4";
+                ArrayBlockingQueue<String> typed = new ArrayBlockingQueue<>(1);
+                runOnMainSync(() -> {
+                    android.widget.EditText input = activity.getWindow().getDecorView().findViewWithTag("outputName");
+                    input.setText(name);
+                    typed.offer(input.getText().toString());
+                });
+                profile.put("outputName",typed.take());
+            }
             if (!quick) profile.put("height",90).put("encoder",codec).put("speed","fast");
             if (quick && !"h264_auto".equals(profile.getString("encoder"))) throw new IOException("Perfil rápido ausente");
             String payload = new JSONObject().put("ids",new JSONArray().put(id)).put("config",profile).toString();
+            JSONObject preview = new JSONArray(engine.callAttr("request","prepare",payload).toString()).getJSONObject(0);
+            String expected = "Sesión ñ " + id + " " + preview.getInt("h") + "p H.264.mkv";
+            if (quick && !expected.equals(preview.getString("outputName"))) throw new IOException(preview.toString());
             engine.callAttr("request","enqueue",payload);
             engine.callAttr("request","action",new JSONObject().put("op","start").toString());
             runOnMainSync(activity::foreground);
@@ -67,7 +80,10 @@ public final class Smoke extends Instrumentation {
             String actual = "";
             for(int i=0;i<files.length();i++) {
                 JSONObject file = files.getJSONObject(i);
-                if (output.equals(file.getString("id"))) actual = file.getJSONObject("video").getString("codec");
+                if (output.equals(file.getString("id"))) {
+                    actual = file.getJSONObject("video").getString("codec");
+                    if (quick && !expected.equals(file.getString("name"))) throw new IOException(file.getString("name"));
+                }
             }
             if (!actual.equals(codec.equals("libx265")?"hevc":"h264")) throw new IOException(actual);
             if (quick && job.getJSONObject("plan").getInt("passes")!=1) throw new IOException("Más de una pasada");
@@ -94,7 +110,7 @@ public final class Smoke extends Instrumentation {
             if (basic) {
                 runOnMainSync(() -> { if (activity.web != null) activity.useCompact(); });
                 basicQueue(engine, id);
-                result.putString("resultado",quick?"OK. Rápido · H.264 · una pasada":"OK. Motor, FFprobe, cola, H.264 y HEVC en modo básico.");
+                result.putString("resultado",quick?"OK. Nombre de salida · Rápido · H.264 · una pasada":"OK. Motor, FFprobe, cola, H.264 y HEVC en modo básico.");
                 finish(Activity.RESULT_OK, result);
                 return;
             }

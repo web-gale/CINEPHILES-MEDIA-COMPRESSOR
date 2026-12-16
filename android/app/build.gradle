@@ -10,9 +10,9 @@ android {
         applicationId 'com.cinephiles.compressor'
         minSdk 26
         targetSdk 35
-        versionCode 3
+        versionCode 4
         testInstrumentationRunner "com.cinephiles.compressor.Smoke"
-        versionName '1.0.2'
+        versionName '1.0.3'
         ndk { abiFilters (*((project.findProperty("abis") ?: "arm64-v8a,x86_64").split(","))) }
     }
     sourceSets.main {

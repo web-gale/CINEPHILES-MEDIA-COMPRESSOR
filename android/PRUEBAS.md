@@ -1,6 +1,26 @@
-# CINEPHILES MEDIA COMPRESSOR · Verificación de Android 1.0.1
+# CINEPHILES MEDIA COMPRESSOR · Verificación de Android
 
-Para la nueva versión consulta [pruebas y rendimiento de la 1.0.2](RENDIMIENTO.md).
+## Versión 1.0.3 · Nombre de salida
+
+El APK de 89 359 665 bytes lleva el identificador `com.cinephiles.compressor`, código de versión 4 y el mismo certificado SHA-256 que la versión 1.0.2. Se verificaron las firmas v2 y v3, la alineación de 16 KB, los recursos y las bibliotecas ARM64 y x86-64 con `verify_apk.py`. El manifiesto no solicita Internet ni acceso general al almacenamiento.
+
+**SHA-256 del APK** `8d81b642ff3d15333d8626d07ad4b8098b60763811a9982dede89ab3c369ddf1`
+
+| Prueba | Resultado |
+| --- | --- |
+| Actualización en emulador de Android 12 x86-64 | Instalación de 1.0.3 sobre 1.0.2 con `adb install -r` correcta. |
+| Prueba instrumental con `-e basic true -e quick true` | Se escribió un nombre con tilde, ñ y campos de resolución y códec en el control nativo. La prueba pasó su contenido al motor, comprobó el nombre previsto y lo comparó con el vídeo generado en MKV. Rápido completó una pasada en H.264 por CPU. |
+| `python3 -m unittest discover -s tests -v` | 22 pruebas superadas. Incluyen duplicados, conservación de originales, muestras, extensiones, lotes, nombres no válidos, Unicode y persistencia al recuperar la cola. |
+| `python3 -m tests.bridge` | En Chromium se verificaron las 11 pantallas móviles, el rechazo de rutas, el cambio de perfil, la inserción de códec, la vista previa y la selección del resultado para exportar. |
+| `python3 -m tests.mobile` y `python3 -m tests.browser` | Pasaron el adaptador de Android con FFmpeg de Linux, la navegación y las exportaciones del panel de escritorio. |
+
+Se revisaron capturas de ambos modos. El emulador mostró un aviso de espera de la interfaz del sistema durante el arranque. La prueba instrumental utiliza una muestra sintética de un segundo y llama directamente al motor tras leer el campo. No automatiza el selector de documentos ni todo el diálogo nativo. La prueba de Chromium usa el motor real y un sustituto del puente Java. El fallo del renderizador WebView observado en los emuladores limita la verificación de la interfaz completa dentro de Android. Quedan pendientes una prueba en un dispositivo físico ARM64 y la exportación con el proveedor del teléfono.
+
+## Versiones anteriores
+
+Consulta las [pruebas y rendimiento de la 1.0.2](RENDIMIENTO.md).
+
+## Verificación de Android 1.0.1
 
 **CINEPHILES ORIGINALS — BY ALVARO G.**
 

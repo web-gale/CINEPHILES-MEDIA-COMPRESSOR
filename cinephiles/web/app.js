@@ -118,6 +118,7 @@ function loadProfile(name) {
   profile = name
   c = {
     ...S.cfg.profiles[name],
+    outputName: c?.outputName || '',
     tool: 'video',
     length: 60,
     start: 0,
@@ -125,6 +126,12 @@ function loadProfile(name) {
     subformat: 'srt',
     lang: S.cfg.lang
   }
+  resetTracks()
+}
+
+function setSelection(ids) {
+  if (selected.length && selected.join() !== ids.join()) c.outputName = ''
+  selected = ids
   resetTracks()
 }
 
@@ -227,8 +234,7 @@ async function browse(path = '', mode = 'import') {
 async function imported(ids, errors) {
   S = await api('state')
   if (ids.length) {
-    selected = [...new Set(ids)]
-    resetTracks()
+    setSelection([...new Set(ids)])
     if (page === 'home' || !['convert', 'audio', 'folder', 'gift', 'compress', 'compare'].includes(page)) go('compress')
     else render()
   }
@@ -318,7 +324,14 @@ function compress() {
  ${c.mode==='smart'&&['libx264','libx265'].includes(c.encoder)&&!c.bitrate?check('autoQuality','Ajustar calidad por archivo según los bits por píxel',c.autoQuality):''}
  <details><summary>Opciones avanzadas</summary><div class="grid">${num('fps','FPS · 0 = originales',c.fps)}${field('depth','Profundidad · bits',c.depth,S.cap.enc[c.encoder]?.depths||[8])}${c.mode==='smart'?num('bitrate',rapid?'Bitrate · kb/s (0 = automático)':'Bitrate · kb/s (0 = calidad constante)',c.bitrate):''}${check('upscale','Autorizar aumento de resolución',c.upscale)}${c.encoder==='libx264'?check('anime','Ajuste para animación',c.anime):''}</div></details>`}`) : ''
   const tracksBox = video ? trackPanel() : ''
-  return sources() + toolbox + `<div class="columns workspace"><div class="stack">${page==='audio'?tracksBox+config:config+tracksBox}</div>${box('Resultado',`<div id="estimate"></div><small>Carpeta de salida</small><p class="path">${e(S.cfg.output)}</p><div class="stack">${btn('enqueue','Añadir a la cola','plus','accent')}${btn('start','Procesar ahora','play','primary')}${tool==='video'?`<div class="row wrap">${btn('sample','Muestra 30 s','','','30')}${btn('sample','60 s','','','60')}</div>`:''}</div>`,'','sticky')}</div>`
+  const naming = tool === 'video' ? `
+    ${field('outputName','Nombre de salida (opcional)',c.outputName,null,'text','placeholder="Automático · sin extensión" autocomplete="off"')}
+    <details><summary>Insertar dato en el nombre</summary><div class="row wrap">
+      ${Object.entries({titulo:'Título original',res:'Resolución',codec:'Códec',idioma:'Idiomas de audio',formato:'Formato',firma:'Firma',n:'Número'})
+        .map(([key,label])=>btn('nameField',label,'','small','{'+key+'}')).join('')}
+    </div></details>
+    <p>La extensión se añade sola. Si ya existe, se añade (1).${selected.length>1?' Los nombres comunes se numeran en lote.':''}</p>` : ''
+  return sources() + toolbox + `<div class="columns workspace"><div class="stack">${page==='audio'?tracksBox+config:config+tracksBox}</div>${box('Resultado',`${naming}<div id="estimate"></div><small>Carpeta de salida</small><p class="path">${e(S.cfg.output)}</p><div class="stack">${btn('enqueue','Añadir a la cola','plus','accent')}${btn('start','Procesar ahora','play','primary')}${tool==='video'?`<div class="row wrap">${btn('sample','Muestra 30 s','','','30')}${btn('sample','60 s','','','60')}</div>`:''}</div>`,'','sticky')}</div>`
 }
 let timer
 
@@ -337,8 +350,9 @@ function estimate() {
         config: c
       })
       if (generation !== rev) return
-      el.innerHTML = list.map(p => `<h3>≈ ${bytes(p.estimate)} · ${e(p.ext.toUpperCase())}</h3>${p.w?`<p>${p.w} × ${p.h} · ${e(p.codec.toUpperCase())}${c.encoder==='h264_auto'?' · '+e(p.engine):''}<br>${p.budget?p.budget+' kb/s · '+p.passes+' pasada(s)':c.encoder==='copy'?'Copia':'Calidad constante · '+p.crf}<br>${p.audio.length} audio · ${p.subs.length} subtítulos</p>`:''}${p.warnings.map(w=>`<p class="warning">${e(w)}</p>`).join('')}`).join('') + '<p>Estimación variable. Con calidad constante el tamaño depende mucho de la escena. La recodificación puede perder detalle.</p>'
+      el.innerHTML = list.map(p => `${p.outputName?`<strong class="path">${e(p.outputName)}</strong>`:''}<h3>≈ ${bytes(p.estimate)} · ${e(p.ext.toUpperCase())}</h3>${p.w?`<p>${p.w} × ${p.h} · ${e(p.codec.toUpperCase())}${c.encoder==='h264_auto'?' · '+e(p.engine):''}<br>${p.budget?p.budget+' kb/s · '+p.passes+' pasada(s)':c.encoder==='copy'?'Copia':'Calidad constante · '+p.crf}<br>${p.audio.length} audio · ${p.subs.length} subtítulos</p>`:''}${p.warnings.map(w=>`<p class="warning">${e(w)}</p>`).join('')}`).join('') + '<p>Estimación variable. Con calidad constante el tamaño depende mucho de la escena. La recodificación puede perder detalle.</p>'
     } catch (err) {
+      if (generation !== rev) return
       el.innerHTML = `<p class="warning">${e(err.message)}</p>`
     }
   }, 130)
@@ -367,6 +381,7 @@ function jobRow(j, mini = false) {
     log: 'Registro'
   }
   return `<article><div class="row between"><strong>${e(j.name)}</strong><span class="${state==='failed'?'warning':state==='done'?'green':'cyan'}">${labels[state]}</span></div>
+ ${j.plan.outputName?`<div class="path">→ ${e((state==='done' && lookup(j.outputs[0])?.name) || j.plan.outputName)}</div>`:''}
  <small>${e(j.config.tool==='video'?(j.config.sample?'Muestra':'Vídeo'):tools[j.config.tool])} · ${e(j.plan.ext.toUpperCase())}${j.config.encoder==='h264_auto'?' · '+e(j.plan.engine):''} · ${bytes(j.size)} → ${j.resultSize?bytes(j.resultSize):'≈ '+bytes(j.plan.estimate)}</small>
  ${p.percent!=null?`<progress max="100" value="${p.percent}"></progress><small>${p.percent}% · ${time(p.elapsed)} · ${bytes(p.bytes)} ${state==='done'?'':`· ${p.speed||'—'}× · Restan ${time(p.eta)} · Pasada ${p.step}/${j.plan.passes}`}</small>`:''}
  ${j.error?`<pre class="warning">${e(j.error)}</pre>`:''}
@@ -573,6 +588,12 @@ let external = false,
 async function click(a, v) {
   if (window.CineAndroid && androidAction(a, v)) return
   switch (a) {
+    case 'nameField': {
+      const input = $('[name=outputName]')
+      input.value += (input.value && !input.value.endsWith(' ') ? ' ' : '') + v
+      c.outputName = input.value
+      return estimate()
+    }
     case 'preset': {
       const [key, n] = v.split('-')
       c[key] = Number(n)
@@ -631,8 +652,7 @@ async function click(a, v) {
     case 'details':
       return modal('Información técnica', `<pre>${e(JSON.stringify(lookup(v),null,2))}</pre>`)
     case 'edit':
-      selected = [v];
-      resetTracks();
+      setSelection([v])
       return go('compress')
     case 'select':
       return library()
@@ -642,8 +662,7 @@ async function click(a, v) {
       return
     case 'use': {
       const ids = $$('dialog input:checked').map(x => x.value)
-      selected = [...ordered.filter(x => ids.includes(x)), ...ids.filter(x => !ordered.includes(x))]
-      resetTracks();
+      setSelection([...ordered.filter(x => ids.includes(x)), ...ids.filter(x => !ordered.includes(x))])
       dialog.close();
       return page === 'home' ? go('compress') : render()
     }
@@ -698,8 +717,7 @@ async function click(a, v) {
     }
     case 'results': {
       const j = S.jobs.find(x => x.id === v)
-      selected = j.outputs;
-      resetTracks()
+      setSelection(j.outputs)
       comparison = {
         a: j.ids[0],
         b: selected[0],
@@ -797,6 +815,10 @@ document.addEventListener('click', guard(async ev => {
 $('#shade').onclick = () => document.body.classList.remove('mobile')
 document.addEventListener('input', ev => {
   const x = ev.target
+  if (x.name === 'outputName') {
+    c.outputName = x.value
+    return estimate()
+  }
   if ($('#estimate') && x.type === 'number' && x.name) {
     c[x.name] = Number(x.value)
     if (x.name === 'crf') {
@@ -838,8 +860,7 @@ document.addEventListener('change', guard(async ev => {
     return
   }
   if (x.closest('.file')) {
-    selected = selected.filter(i => i !== x.value);
-    resetTracks();
+    setSelection(selected.filter(i => i !== x.value))
     render();
     return
   }

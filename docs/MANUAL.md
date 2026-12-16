@@ -11,6 +11,16 @@
 5. Comprueba las pistas de audio y subtítulos. Prueba **Muestra 30 s** o **60 s**. **Procesar ahora** inicia toda la cola, incluidas tareas anteriores. Usa **Añadir a la cola** para dejar trabajos preparados.
 6. En **Cola de tareas**, abre **Resultados** para ver la ruta, comparar o usar las salidas en aportes. Comprueba visualmente y escucha el resultado antes de archivarlo.
 
+## Nombre de salida
+
+En **Comprimir vídeo → Resultado**, escribe el nombre de la copia antes de añadir la tarea. En el modo básico de Android encontrarás el campo debajo del perfil. Déjalo vacío para conservar el nombre automático. El archivo original mantiene su nombre y ubicación.
+
+- Escribe solo el nombre, sin carpetas. Si eliges MKV y escribes `Mi película.mp4`, verás `Mi película.mkv`. El contenedor seleccionado determina la extensión. Las muestras llevan el sufijo ` - muestra`.
+- Pulsa **Insertar dato en el nombre** para añadir el título del archivo de origen (`{titulo}`), la altura de salida (`{res}`), el códec (`{codec}`), los idiomas de audio conocidos (`{idioma}`), el formato (`{formato}`), tu firma (`{firma}`) o un número (`{n}`). Puedes combinar estos datos con texto libre. Si el audio carece de idioma identificado, ese dato queda vacío.
+- Por ejemplo, `Mi película [{res}] [{codec}]` da `Mi película [360p] [H.264].mkv` para una salida MKV de 360p en H.264. La interfaz completa actualiza la vista previa al escribir. En modo básico pulsa **Procesar la cola** y comprueba los primeros tres nombres del lote antes de confirmar. Pulsa **Volver** para corregirlos.
+- En un lote, `Serie` genera `Serie - 01.mkv`, `Serie - 02.mkv` y así sucesivamente. Usa `Episodio {n}` para colocar el número o `{titulo}` para conservar el título de cada archivo. Para nombres independientes, prepara cada vídeo por separado.
+- Cada tarea guarda el nombre previsto al entrar en la cola. Si está ocupado al guardar, se añade ` (1)`, ` (2)` o el siguiente número libre. En Android, el proveedor de documentos también puede ajustar el nombre al exportar. Revisa la copia en la carpeta elegida.
+
 ## Calidad y perfiles
 
 | Perfil de fábrica | Vídeo | Altura máxima | Calidad base | Audio AAC estéreo |

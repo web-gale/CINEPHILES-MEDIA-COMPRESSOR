@@ -11,7 +11,7 @@ Aplicación Android instalable con interfaz en español. Incluye el motor de Pyt
 3. Abre CINEPHILES MEDIA COMPRESSOR. El primer arranque prepara el entorno privado y prueba codificadores reales. No instales Python, FFmpeg ni ningún paquete adicional.
 4. Configura la carpeta donde quieres exportar las copias y permite notificaciones si lo deseas. El proceso usa un servicio en primer plano durante la conversión.
 
-El APK universal ocupa 89,35 MB (85,21 MiB). Para instalarlo y preparar el motor, reserva unos 400 MB libres además del espacio de los vídeos. Es una recomendación de margen. El consumo real varía con la versión del sistema. Como ejemplo, si importas una película de 2 GB y generas una salida de 700 MB, el teléfono puede necesitar otros 3,4 GB libres durante la exportación, entre la copia de entrada y las dos copias del resultado.
+El APK universal ocupa 89,36 MB (85,22 MiB). Para instalarlo y preparar el motor, reserva unos 400 MB libres además del espacio de los vídeos. Es una recomendación de margen. El consumo real varía con la versión del sistema. Como ejemplo, si importas una película de 2 GB y generas una salida de 700 MB, el teléfono puede necesitar otros 3,4 GB libres durante la exportación, entre la copia de entrada y las dos copias del resultado.
 
 ## Primer uso y protección de originales
 
@@ -22,6 +22,12 @@ El APK universal ocupa 89,35 MB (85,21 MiB). Para instalarlo y preparar el motor
 - Antes de desinstalar o borrar datos, **exporta y comprueba** los resultados, fichas y ajustes que quieras conservar. La exportación de ajustes no incluye los medios ni la base de datos. Desinstalar elimina las copias privadas.
 - El botón Atrás cierra la ventana activa, vuelve al panel o envía la app al fondo. Al reiniciar tras una interrupción, revisa las tareas pendientes antes de reanudar.
 - Los perfiles, opciones de calidad, herramientas, métricas, plantillas y estadísticas se explican en [el manual compartido](../docs/MANUAL.md). Las indicaciones de importación y rutas de escritorio se sustituyen en Android por las de esta página.
+
+## Nombre de salida desde la versión 1.0.3
+
+- **Interfaz completa**. En **Comprimir vídeo → Resultado**, escribe el nombre y revisa la vista previa antes de iniciar la tarea.
+- **Modo básico**. Escribe el nombre debajo de **Perfil de compresión**. Pulsa **Procesar la cola** y revisa el nombre en la confirmación. Usa **Volver** para modificarlo.
+- La extensión es automática. Puedes dejar el campo vacío, añadir datos del vídeo o numerar varios episodios. Consulta los [ejemplos de nombres y lotes](../docs/MANUAL.md#nombre-de-salida).
 
 ## Perfil Rápido desde la versión 1.0.2
 
@@ -75,7 +81,7 @@ adb install -r app/build/test.apk
 adb shell am instrument -w com.cinephiles.compressor.test/com.cinephiles.compressor.Smoke
 ```
 
-Para probar la cola junto con el modo básico, añade la opción `-e basic true` después de `-w` en el último comando. Para probar únicamente Rápido sin WebView, usa `-e basic true -e quick true`. La prueba introduce la muestra desde los recursos del paquete de pruebas, sin interactuar con el selector de archivos del usuario.
+Para probar la cola junto con el modo básico, añade la opción `-e basic true` después de `-w` en el último comando. Para probar Rápido y el nombre de salida sin WebView, usa `-e basic true -e quick true`. La prueba introduce la muestra desde los recursos del paquete de pruebas, sin interactuar con el selector de archivos del usuario.
 
 Desde la raíz del repositorio, `python3 -m tests.mobile` ejercita el adaptador de Python con FFmpeg y FFprobe del equipo. `python3 -m tests.bridge` usa Chromium y Playwright para recorrer las vistas móviles con una implementación de prueba del enlace Java. Consulta [el informe de verificación](PRUEBAS.md) para distinguir el alcance de cada prueba.
 
@@ -90,4 +96,4 @@ Para comprobar los binarios multimedia del APK instalado de forma independiente 
 
 ## Estado de validación
 
-La versión 1.0.0 se instaló en emuladores de Android 12 y 15. El modo básico completó la prueba de compresión en Android 12. Se verificó la actualización a 1.0.1 en Android 12 con el mismo certificado. El renderizador de WebView de ambos emuladores falló, lo que impidió validar las once vistas dentro de Android. Las vistas se probaron con Chromium en Linux. La prueba en teléfono ARM64 sigue pendiente. Consulta [las mediciones de la 1.0.2](RENDIMIENTO.md) y [los resultados anteriores](PRUEBAS.md) antes de usar el programa para un lote grande.
+La versión 1.0.0 se instaló en emuladores de Android 12 y 15. El modo básico completó la prueba de compresión en Android 12. Se verificó la actualización de 1.0.2 a 1.0.3 en Android 12 con el mismo certificado. El renderizador de WebView de ambos emuladores falló, lo que impidió validar las once vistas dentro de Android. Las vistas se probaron con Chromium en Linux. La prueba en teléfono ARM64 sigue pendiente. Consulta [las mediciones de la 1.0.2](RENDIMIENTO.md) y [los resultados de la 1.0.3](PRUEBAS.md) antes de usar el programa para un lote grande.

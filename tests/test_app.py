@@ -84,6 +84,40 @@ class Workflow(unittest.TestCase):
         self.assertEqual("done", j["status"], j.get("error"))
         return [self.s.get(i) for i in j["outputs"]]
 
+    def test_video_name(self):
+        name = "Película 🎬 {res} {codec} {idioma}.MP4"
+        cfg = dict(self.cfg, outputName=name)
+        expected = "Película 🎬 180p HEVC spa.mkv"
+        self.assertEqual(expected, self.q.prepare(self.ids, cfg)[0]["outputName"])
+        out = self.job(outputName=name)[0]
+        self.assertEqual(out["name"], expected)
+        original = Path(out["path"]).read_bytes()
+        repeated = self.job(outputName=name)[0]
+        self.assertEqual(repeated["name"], expected.replace(".mkv", " (1).mkv"))
+        self.assertEqual(original, Path(out["path"]).read_bytes())
+        sample = self.job(outputName="Viaje.mkv", format="mp4", sample=30)[0]
+        self.assertEqual("Viaje - muestra.mp4", sample["name"])
+        self.assertEqual(self.video.stem+" - video.mkv", self.q.prepare(self.ids, self.cfg)[0]["outputName"])
+
+    def test_batch_names(self):
+        cfg = dict(self.cfg, outputName="Mi serie")
+        plans = self.q.prepare(self.ids * 2, cfg, True)
+        self.q.action("start")
+        self.wait()
+        for j, p, n in zip(self.q.jobs.values(), plans, ("01", "02")):
+            self.assertEqual("Mi serie - "+n+".mkv", p["outputName"])
+            self.assertEqual(p["outputName"], self.s.get(j["outputs"][0])["name"])
+        cfg.update(outputName="{n} {titulo} {formato} {firma}")
+        name = self.q.prepare(self.ids * 2, cfg)[1]["outputName"]
+        self.assertEqual(name, f"02 {self.video.stem} MKV {self.s.cfg['signature']}.mkv")
+
+    def test_unsafe_name(self):
+        for name in ("../fuera", "/tmp/copia", r"carpeta\nombre", ".", "..", ".mkv",
+                     "AUX", "nulo\x00x", "🎬"*65, "{idioma}"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.q.prepare(self.ids, dict(self.cfg, outputName=name, audioIds=[]), True)
+        self.assertFalse(self.q.jobs)
+
     def test_encoders(self):
         for enc in self.cap["enc"]:
             with self.subTest(enc=enc):
@@ -161,12 +195,14 @@ class Workflow(unittest.TestCase):
 
     def test_persistence(self):
         self.s.settings(dict(self.s.cfg, lang="spa"))
+        self.cfg.update(outputName="Pendiente {res}")
         self.q.prepare(self.ids, self.cfg, True)
         j = next(iter(self.q.jobs.values()))
         self.s.save("jobs", dict(j, status="running"))
         fresh = Store(self.temp.name)
         self.assertEqual(fresh.cfg["lang"], "spa")
         self.assertEqual(fresh.items["jobs"][j["id"]]["status"], "waiting")
+        self.assertEqual(fresh.items["jobs"][j["id"]]["plan"]["outputName"], "Pendiente 180p.mkv")
         fresh.db.close()
 
     def test_report(self):

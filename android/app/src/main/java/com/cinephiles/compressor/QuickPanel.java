@@ -19,6 +19,7 @@ final class QuickPanel extends ScrollView {
     private final TextView status, selection;
     private final Button basic;
     private final Spinner profiles;
+    private final EditText outputName;
     private final LinearLayout outputs;
     private final ProgressBar progress;
     private JSONArray ids = new JSONArray();
@@ -52,6 +53,13 @@ final class QuickPanel extends ScrollView {
         postDelayed(()->basic.setVisibility(compact?GONE:VISIBLE),8000);
         selection = new TextView(host);
         profiles = new Spinner(host);
+        outputName = new EditText(host);
+        outputName.setTag("outputName");
+        outputName.setHint("Automático · sin extensión");
+        outputName.setHintTextColor(0xffa0abbd);
+        outputName.setTextColor(Color.WHITE);
+        outputName.setSingleLine(true);
+        outputName.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         outputs = new LinearLayout(host);
         outputs.setOrientation(LinearLayout.VERTICAL);
     }
@@ -98,6 +106,13 @@ final class QuickPanel extends ScrollView {
         text("Perfil de compresión",14,0xffa0abbd);
         layout.addView(profiles,new LinearLayout.LayoutParams(-1,dp(52)));
         text("Rápido usa H.264 en una pasada y conserva hasta 720p de forma predeterminada. HD prioriza el tamaño con HEVC y puede tardar más.",14,0xffa0abbd);
+        TextView label = text("Nombre de salida (opcional)",15,0xff52d5ee);
+        outputName.setId(View.generateViewId());
+        label.setLabelFor(outputName.getId());
+        layout.addView(outputName,new LinearLayout.LayoutParams(-1,dp(52)));
+        button("Insertar dato en el nombre", v -> insertNameField())
+            .setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff83ddef));
+        text("La extensión se añade sola. Los nombres comunes se numeran en lote. Si ya existe, se añade (1).",14,0xffa0abbd);
         button("Probar 30 segundos",v -> confirmJob(30));
         button("Procesar la cola",v -> confirmJob(0));
         button("Cancelar tarea activa", v -> {
@@ -145,6 +160,16 @@ final class QuickPanel extends ScrollView {
         selection.setText(count);
     }
 
+    private void insertNameField() {
+        String[] fields = {"{titulo}","{res}","{codec}","{idioma}","{formato}","{firma}","{n}"};
+        String[] labels = {"Título original","Resolución","Códec","Idiomas de audio","Formato","Firma","Número"};
+        new AlertDialog.Builder(host).setTitle("Insertar dato")
+            .setItems(labels,(d,i)->{
+                String prefix = outputName.getText().toString();
+                outputName.append(prefix.isEmpty() || prefix.endsWith(" ") ? fields[i] : " "+fields[i]);
+            }).show();
+    }
+
     private void confirmJob(int sample) {
         if (!ready || loading || profiles.getSelectedItem()==null) {
             host.notice("Espera a que termine la preparación de los archivos.");
@@ -163,6 +188,7 @@ final class QuickPanel extends ScrollView {
             return;
         }
         String profile = profiles.getSelectedItem().toString();
+        String name = outputName.getText().toString();
         JSONArray sources = ids;
         JSONObject snapshot = state;
         loading = true;
@@ -171,6 +197,7 @@ final class QuickPanel extends ScrollView {
                 PyObject engine = Engine.start(host);
                 JSONObject cfg = snapshot.getJSONObject("cfg").getJSONObject("profiles").getJSONObject(profile);
                 JSONObject options = new JSONObject(cfg.toString()).put("tool","video").put("sample",sample)
+                    .put("outputName",name)
                     .put("lang",snapshot.getJSONObject("cfg").optString("lang"));
                 String payload = new JSONObject().put("ids",sources).put("config",options).toString();
                 StringBuilder message = new StringBuilder();
@@ -179,6 +206,7 @@ final class QuickPanel extends ScrollView {
                     int shown = Math.min(3,plans.length());
                     for (int i=0;i<shown;i++) {
                         JSONObject plan = plans.getJSONObject(i);
+                        message.append(plan.getString("outputName")).append("\n");
                         message.append(String.format(Locale.getDefault(),
                             "%s · %s · %d × %d · ≈ %.1f MB\n",
                             plan.getString("codec").toUpperCase(Locale.ROOT),plan.optString("engine"),
@@ -210,7 +238,10 @@ final class QuickPanel extends ScrollView {
                 engine.callAttr("request","action","{\"op\":\"start\"}");
                 post(()->{
                     loading = false;
-                    if (sample==0) ids = new JSONArray();
+                    if (sample==0 && selected) {
+                        ids = new JSONArray();
+                        outputName.setText("");
+                    }
                     selection.setText(sample==0?"Cola iniciada":"Muestra en cola · selección conservada");
                     host.foreground();
                     fullScroll(FOCUS_UP);

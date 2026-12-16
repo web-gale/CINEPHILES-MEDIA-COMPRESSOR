@@ -7,6 +7,7 @@ import subprocess as sp
 import tempfile
 import threading
 import time
+from .naming import video_name
 from .store import uid, now
 from .media import current, require, CPUS, probe, recommend
 from .engine import describe, command, validate, publish
@@ -35,7 +36,7 @@ class Queue:
             require(ids, "Selecciona archivos")
             configs = [ids] if config["tool"] == "join" else [[i] for i in ids]
             batch = []
-            for group in configs:
+            for index, group in enumerate(configs, 1):
                 options = config.copy()
                 if (options.get("autoQuality") and options.get("mode") == "smart" and
                         not options.get("bitrate") and options.get("encoder") in ("libx264", "libx265")):
@@ -51,6 +52,8 @@ class Queue:
                          order=max([x["order"] for x in self.jobs.values()] + [0]) + 1 + len(batch))
                 files, c = self.inputs(j)
                 p = describe(files, c)
+                if c["tool"] == "video":
+                    p["outputName"] = video_name(files[0], p, c, self.s.cfg["signature"], index, len(configs))
                 j.update(name=files[0]["name"], size=sum(x["size"] for x in files), plan=p,
                          stamps=[x["stamp"] for x in files])
                 batch.append(j)
@@ -205,7 +208,9 @@ class Queue:
                     label = "muestra" if c.get("sample") else c["tool"]
                     j["outputs"] = []
                     for path, x in zip(paths, results):
-                        dest = folder / (Path(j["name"]).stem + " - " + label + path.name[6:])
+                        name = p.get("outputName") or (Path(j["name"]).stem + " - " + label + path.name[6:])
+                        require(name == Path(name).name and name not in (".", ".."), "Nombre de salida inválido")
+                        dest = folder / name
                         out = publish(path, dest)
                         x.update(path=str(out), name=out.name, stamp=out.stat().st_mtime_ns)
                         j["outputs"].append(self.s.register(x)["id"])

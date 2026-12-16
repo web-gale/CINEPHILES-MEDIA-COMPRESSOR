@@ -56,7 +56,17 @@ def exercise(app, page):
     data = app.api('import', {'paths':[str(video)]})
     page.evaluate('r=>androidImported(r)', data)
     page.wait_for_selector('#estimate h3')
+    name = page.locator('input[name=outputName]')
+    name.fill('../fuera')
+    page.locator('#estimate .warning').filter(has_text='sin rutas').wait_for()
+    name.fill("Mi película 🎬.mp4")
     page.locator('select[name=profile]').select_option('Rápido')
+    page.locator('#estimate strong').filter(has_text='Mi película 🎬.mkv').wait_for()
+    name.fill("Mi película 🎬")
+    page.get_by_text("Insertar dato en el nombre").click()
+    page.locator('button[data-act=nameField][data-v="{codec}"]').click()
+    page.locator('#estimate strong').filter(has_text='Mi película 🎬 H.264.mkv').wait_for()
+    page.get_by_text("Insertar dato en el nombre").click()
     page.locator("#estimate").filter(has_text="CPU · x264").wait_for()
     assert page.locator('select[name=encoder]').input_value() == 'h264_auto'
     assert page.locator('select[name=speed]').input_value() == 'veryfast'
@@ -68,6 +78,7 @@ def exercise(app, page):
     page.locator('button[data-act=results]').click()
     page.locator('button[data-act=exportMedia]').click()
     assert page.evaluate("window.saved===S.jobs[0].outputs[0]")
+    assert page.evaluate('lookup(window.saved).name') == 'Mi película 🎬 H.264.mkv'
     page.evaluate("androidBack()")
     for key in page.evaluate('Object.keys(pages)'):
         page.evaluate('k=>go(k)',key)
